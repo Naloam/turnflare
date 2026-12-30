@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { makeAggregatedStats, makeModelStats, makeToolStats } from '../test-support/fixtures.js'
+import {
+  makeAggregatedStats,
+  makeCost,
+  makeModelStats,
+  makeToolStats,
+} from '../test-support/fixtures.js'
 import type { ReportPayload } from './index.js'
 import { renderCsvReport } from './csv.js'
 
@@ -44,6 +49,34 @@ describe('renderCsvReport 的公式注入防护', () => {
     const body = renderCsvReport(payload).body
     // 中和单引号必须紧贴在前缀字符之前，且原字符仍在
     expect(body).toContain(`'${prefix}SUM(1+1)`)
+  })
+
+  it.each(['＝', '＋', '－', '＠', ' ', '\t', '\r', '\n', '\u00a0'])(
+    '中和全角或空白前缀 %j 且保留文本',
+    (prefix) => {
+      const value = `${prefix}${prefix.trim() === '' ? '=' : ''}1+1`
+      const body = renderCsvReport({
+        ...makePayload(),
+        models: [makeModelStats({ model: value })],
+      }).body
+      expect(body).toContain(`'${value}`)
+    },
+  )
+
+  it('保留数值类型的负数，不把它们转成文本', () => {
+    const body = renderCsvReport({
+      ...makePayload(),
+      models: [makeModelStats({ model: '-1', cost: makeCost({ totalCost: -0.25 }) })],
+    }).body
+    expect(body).toMatch(/(?:^|\r\n)'-1,[^\r\n]*,-0\.25\r\n/)
+  })
+
+  it('引用分号和制表符，避免导入时产生额外单元格', () => {
+    const body = renderCsvReport({
+      ...makePayload(),
+      models: [makeModelStats({ model: 'a;=1+1\tb' })],
+    }).body
+    expect(body).toContain('"a;=1+1\tb"')
   })
 
   it('敌意模型名不会以裸公式形态落库', () => {

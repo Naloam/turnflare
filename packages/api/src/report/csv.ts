@@ -25,38 +25,23 @@ const EMPTY_PLACEHOLDER = '暂无数据'
 type CsvCell = string | number
 
 /**
- * 转义单个字段。
- *
- * 含逗号、引号、换行，或首尾有空白的字段必须加双引号包住；
- * 字段内的双引号还要翻倍，否则会提前结束引号区间。
+ * 会话来源的文本可能以电子表格公式前缀开头（含全角和前导空白变体）。
+ * 保留原始文本，只添加单引号作为文本标记；CSV 重存后仍可能被表格软件重新解释。
+ * 数字字段不做文本中和，保持数值可计算。
  */
-/**
- * 以 = + - @ 开头的字段会被 Excel / LibreOffice 当公式求值。
- * 项目 slug、模型名、工具名都来自会话数据，理论上可以被构造出这类内容，
- * 所以导出前统一加一个前置单引号——那是电子表格里"这是文本不是公式"的标准写法。
- */
-const FORMULA_PREFIXES = ['=', '+', '-', '@'] as const
+const FORMULA_PREFIX = /^\s*[=+\-@＝＋－＠\t\r\n]/u
 
-function neutralizeFormula(value: string): string {
-  const startsWithFormula = FORMULA_PREFIXES.some((prefix) => value.startsWith(prefix))
-  return startsWithFormula ? `'${value}` : value
-}
-
-/**
- * 转义单个字段。
- *
- * 含逗号、引号、换行，或首尾有空白的字段必须加双引号包住；
- * 字段内的双引号还要翻倍，否则会提前结束引号区间。
- */
-function escapeField(value: string): string {
-  const safe = neutralizeFormula(value)
-  const needsQuotes = /[",\r\n]/.test(safe) || safe.trim() !== safe
+/** 转义分隔符、引号、换行及首尾空白，防止一个文本字段被拆成多个字段。 */
+function escapeField(cell: CsvCell): string {
+  if (typeof cell === 'number') return String(cell)
+  const safe = FORMULA_PREFIX.test(cell) ? `'${cell}` : cell
+  const needsQuotes = /[",;\t\r\n]/.test(safe) || cell.trim() !== cell
   const escaped = safe.replaceAll('"', '""')
   return needsQuotes ? `"${escaped}"` : escaped
 }
 
 function toRow(cells: readonly CsvCell[]): string {
-  return cells.map((cell) => escapeField(typeof cell === 'number' ? String(cell) : cell)).join(',')
+  return cells.map(escapeField).join(',')
 }
 
 /** 一个分节：标题行 + 表头 + 数据行 + 空行分隔 */
