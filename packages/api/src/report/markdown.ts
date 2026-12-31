@@ -40,9 +40,13 @@ function toEmptyRow(columnCount: number): string {
   )
 }
 
-/** 竖线会撑破表格结构、换行会截断一行，入库前先转义 */
+/** 避免数据字段注入 HTML、显式 Markdown 图片/链接或破坏 GFM 表格。 */
 function toCell(value: string): string {
-  return value.replaceAll('|', '\\|').replaceAll('\n', ' ')
+  // 先编码反斜杠与实体/语法字符，避免原反斜杠抵消后续的竖线转义。
+  return value
+    .replace(/[\\&<>[\]!*_`~()]/g, (char) => `&#${char.charCodeAt(0)};`)
+    .replaceAll('|', '\\|')
+    .replace(/[\r\n]+/g, ' ')
 }
 
 function toTokenCell(value: number): string {
@@ -61,8 +65,8 @@ function renderOverviewTable(overview: ReportPayload['overview']): string {
     ['总成本', formatCost(overview.cost.totalCost)],
     ['缓存命中率', formatPercent(overview.cacheHitRate)],
     ['工具错误率', formatPercent(overview.errorRate)],
-    ['首次活动', overview.firstActivityAt ?? DASH_PLACEHOLDER],
-    ['最近活动', overview.lastActivityAt ?? DASH_PLACEHOLDER],
+    ['首次活动', toCell(overview.firstActivityAt ?? DASH_PLACEHOLDER)],
+    ['最近活动', toCell(overview.lastActivityAt ?? DASH_PLACEHOLDER)],
   ]
   return ['## 总览', '', toRow(['指标', '数值']), toSeparator(2), ...rows.map(toRow)].join('\n')
 }

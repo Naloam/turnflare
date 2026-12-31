@@ -88,6 +88,36 @@ describe('renderMarkdownReport', () => {
     expect(body).not.toContain('Tool-10')
   })
 
+  it('HTML、Markdown 链接、图片和强调仅作为文本输出', () => {
+    const body = renderMarkdownReport({
+      ...makePayload(),
+      models: [makeModelStats({ model: '<b>model</b> &amp;' })],
+      projects: [makeProjectStats({ projectSlug: '![logo](https://example.test/logo.png)' })],
+      tools: [makeToolStats({ toolName: '**Bold** _em_ ~strike~ `code`' })],
+    }).body
+    expect(body).toContain('&#60;b&#62;model&#60;/b&#62; &#38;amp;')
+    expect(body).toContain('&#33;&#91;logo&#93;&#40;https://example.test/logo.png&#41;')
+    expect(body).toContain('&#42;&#42;Bold&#42;&#42; &#95;em&#95; &#126;strike&#126; &#96;code&#96;')
+  })
+
+  it('原有反斜杠不会抵消竖线的转义，CRLF 与独立 CR 不产生新行', () => {
+    const body = renderMarkdownReport({
+      ...makePayload(),
+      models: [makeModelStats({ model: 'left\\|right\r\nnext\rlast\nend' })],
+    }).body
+    expect(body).not.toContain('\r')
+    expect(body).toContain('left&#92;\\|right next last end')
+  })
+
+  it('总览时间戳也经过同样的文本转义', () => {
+    const body = renderMarkdownReport(makePayload({
+      firstActivityAt: 'before|after\rnext',
+      lastActivityAt: '<b>last</b>',
+    })).body
+    expect(body).toContain('before\\|after next')
+    expect(body).toContain('&#60;b&#62;last&#60;/b&#62;')
+  })
+
   it('单元格里的竖线被转义，不会撑破表格', () => {
     const body = renderMarkdownReport({
       generatedAt: GENERATED_AT,

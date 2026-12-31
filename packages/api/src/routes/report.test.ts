@@ -94,6 +94,24 @@ describe('GET /api/report', () => {
     }
   })
 
+  it('Markdown API 报表保留模型名文本，不生成图片或 HTML', async () => {
+    const scoped = await makeTestApp({
+      repo: new FakeRepository({
+        stats: makeAggregatedStats({
+          byModel: [makeModelStats({ model: '<b>model</b> ![logo](https://example.test/logo.png)' })],
+        }),
+      }),
+    })
+    try {
+      const response = await scoped.inject({ method: 'GET', url: '/api/report?format=markdown' })
+      expect(response.statusCode).toBe(200)
+      expect(response.payload).toContain('&#60;b&#62;model&#60;/b&#62; &#33;&#91;logo&#93;')
+      expect(response.payload).not.toContain('<b>model</b>')
+    } finally {
+      await scoped.close()
+    }
+  })
+
   it('json 报表的 data 含全部五个分块', async () => {
     const response = await app.inject({ method: 'GET', url: '/api/report?format=json' })
 
