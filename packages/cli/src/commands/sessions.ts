@@ -20,6 +20,7 @@ import {
   formatTokens,
   formatWithThousandsSeparator,
   shortSessionId,
+  sanitizeDisplayField,
   usageTotal,
 } from '../format.js'
 
@@ -79,7 +80,7 @@ function renderSummary(
   limit: number,
   project: string | undefined,
 ): string {
-  const scope = project === undefined ? '' : `（项目：${project}）`
+  const scope = project === undefined ? '' : `（项目：${sanitizeDisplayField(project)}）`
   if (shown >= total) {
     return `共 ${String(total)} 场会话${scope}`
   }

@@ -79,8 +79,8 @@ export function truncate(text: string, maxLength: number): string {
  */
 const ANSI_PATTERN = new RegExp(
   [
-    '\\u001b\\[[0-9;?]*[ -/]*[@-~]', // CSI：颜色、光标移动
-    '\\u001b\\][^\\u0007\\u001b]*(?:\\u0007|\\u001b\\\\)', // OSC：窗口标题、超链接，到 BEL 或 ST 为止
+    '(?:\\u001b\\[|\\u009b)[0-?]*[ -/]*[@-~]', // CSI：颜色、光标移动
+    '(?:\\u001b\\]|\\u009d)[^\\u0007\\u001b\\u009c]*(?:\\u0007|\\u001b\\\\|\\u009c)', // OSC：窗口标题、超链接，到 BEL 或 ST 为止
     '\\u001b[ -/]+[0-~]', // nF：ESC ( B 这类带中间字节的序列
     '\\u001b[0-~]', // Fp/Fe/Fs：ESC 后直接跟一个终结字节
   ].join('|'),
@@ -88,17 +88,25 @@ const ANSI_PATTERN = new RegExp(
 )
 
 /**
- * C0 控制字符。保留 \t 与换行——那两种交给 collapseWhitespace 处理。
+ * C0/C1 控制字符及 DEL。保留 \t 与换行——那两种交给 collapseWhitespace 处理。
  *
  * no-control-regex 在这里是误报：匹配控制字符本身就是这个正则的目的，
  * 而且全用 \u 转义书写，源码里看不到字面控制字符。
  */
 // eslint-disable-next-line no-control-regex
-const CONTROL_CHARS_PATTERN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u0007]/g
+const CONTROL_CHARS_PATTERN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g
 
 /** 把不可信文本净化成可安全写进终端的形式：去转义序列、去控制字符、压空白 */
 export function sanitizeForTerminal(text: string): string {
-  return collapseWhitespace(text.replace(ANSI_PATTERN, '').replace(CONTROL_CHARS_PATTERN, ''))
+  return collapseWhitespace(sanitizeDisplayField(text))
+}
+
+/** Metadata/table cells: strip controls without collapsing ordinary path spaces. */
+export function sanitizeDisplayField(text: string): string {
+  return text
+    .replace(ANSI_PATTERN, '')
+    .replace(CONTROL_CHARS_PATTERN, '')
+    .replace(/[\r\n\t\u2028\u2029]+/g, ' ')
 }
 
 /** 把换行与连续空白压成单空格：表格单元格里放不下多行文本 */

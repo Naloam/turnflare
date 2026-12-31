@@ -19,6 +19,7 @@ import { renderRows } from '../render/table.js'
 import {
   UNKNOWN,
   sanitizeForTerminal,
+  sanitizeDisplayField,
   displayModels,
   displayTimestamp,
   displayWidth,
@@ -143,7 +144,9 @@ function renderMeta(detail: SessionDetail, timezoneOffsetMinutes: number): strin
     ['解析错误', String(detail.parseErrorCount)],
   ]
   const width = Math.max(...rows.map(([label]) => displayWidth(label)))
-  return rows.map(([label, value]) => `  ${padDisplayEnd(label, width)}  ${value}`).join('\n')
+  return rows
+    .map(([label, value]) => `  ${padDisplayEnd(label, width)}  ${sanitizeDisplayField(value)}`)
+    .join('\n')
 }
 
 function previewOf(turn: Turn): string {
@@ -194,12 +197,12 @@ export function createSessionCommand(deps: SessionDeps): Command<SessionOptions>
       try {
         const resolved = resolveSession(storage.repo, options.id)
         if (resolved.kind === 'none') {
-          return failure(1, `找不到会话：${options.id}`)
+          return failure(1, `找不到会话：${sanitizeDisplayField(options.id)}`)
         }
         if (resolved.kind === 'ambiguous') {
           return failure(
             1,
-            `前缀 ${options.id} 匹配到 ${String(resolved.count)} 场会话，请提供更长的 ID`,
+            `前缀 ${sanitizeDisplayField(options.id)} 匹配到 ${String(resolved.count)} 场会话，请提供更长的 ID`,
           )
         }
 
@@ -210,7 +213,7 @@ export function createSessionCommand(deps: SessionDeps): Command<SessionOptions>
         }
 
         const offset = localTimezoneOffsetMinutes()
-        ctx.stdout(`会话 ${shortSessionId(detail.sessionId)}\n\n`)
+        ctx.stdout(`会话 ${sanitizeDisplayField(shortSessionId(detail.sessionId))}\n\n`)
         ctx.stdout(`${renderMeta(detail, offset)}\n\n`)
         ctx.stdout(`对话轮次\n`)
         ctx.stdout(`${renderTurns(detail, offset)}\n\n`)

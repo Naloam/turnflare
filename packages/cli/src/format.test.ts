@@ -150,3 +150,29 @@ describe('sanitizeForTerminal', () => {
     expect(sanitizeForTerminal('')).toBe('')
   })
 })
+
+describe('exported table data is not terminal or Markdown syntax', () => {
+  it('strips C1 terminal sequences and isolated controls from snippets', () => {
+    expect(sanitizeForTerminal('\u009b31mred\u009b0m \u009d0;title\u009cword\u0080')).toBe(
+      'red word',
+    )
+  })
+
+  it('prevents control characters and multiline metadata from entering a terminal cell', () => {
+    const result = renderTable({ head: ['name'], rows: [['\u001b[31mA\u001b[0m\nB\u009b31mC']] })
+    expect(result).toContain('A BC')
+    expect(result).not.toContain('\u001b')
+    expect(result).not.toContain('\u009b')
+  })
+
+  it('escapes Markdown cell markup and pipe separators', () => {
+    const result = renderMarkdownTable({
+      head: ['name'],
+      rows: [['A\\|B\n![image](https://example.invalid/image)']],
+    })
+    expect(result.split('\n')).toHaveLength(3)
+    expect(result).toContain(
+      'A&#92;\\|B &#33;&#91;image&#93;&#40;https://example.invalid/image&#41;',
+    )
+  })
+})

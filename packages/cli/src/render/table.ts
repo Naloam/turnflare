@@ -5,6 +5,7 @@
  * `TableSpec`，于是"表格内容"只有一处定义，"排版"才是可替换的。
  */
 import Table from 'cli-table3'
+import { sanitizeDisplayField } from '../format.js'
 
 export type ColumnAlign = 'left' | 'center' | 'right'
 
@@ -32,22 +33,29 @@ const COMPACT_CHARS = {
 /** 渲染 cli-table3 终端表格 */
 export function renderTable(spec: TableSpec): string {
   const table = new Table({
-    head: [...spec.head],
+    head: spec.head.map(sanitizeDisplayField),
     style: { head: [], border: [] },
     chars: COMPACT_CHARS,
     colAligns: [...(spec.aligns ?? [])],
   })
   for (const row of spec.rows) {
-    table.push([...row])
+    table.push(row.map(sanitizeDisplayField))
   }
   return table.toString()
 }
 
+/** Escape data before joining with GFM separators; preserve literal markup. */
+function markdownCell(value: string): string {
+  return sanitizeDisplayField(value)
+    .replace(/[\\&<>[\]!*_`~()]/g, (char) => `&#${char.charCodeAt(0)};`)
+    .replaceAll('|', '\\|')
+}
+
 /** 渲染 GitHub 风格 Markdown 表格 */
 export function renderMarkdownTable(spec: TableSpec): string {
-  const header = `| ${spec.head.join(' | ')} |`
+  const header = `| ${spec.head.map(markdownCell).join(' | ')} |`
   const divider = `| ${spec.head.map(() => '---').join(' | ')} |`
-  const body = spec.rows.map((row) => `| ${row.join(' | ')} |`)
+  const body = spec.rows.map((row) => `| ${row.map(markdownCell).join(' | ')} |`)
   return [header, divider, ...body].join('\n')
 }
 
