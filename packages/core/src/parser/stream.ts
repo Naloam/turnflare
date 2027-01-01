@@ -5,7 +5,8 @@
  * 跨块拼行，任何时刻只保留"当前行残片"，绝不一次性载入整个文件。
  */
 
-import { closeSync, openSync, readSync, statSync } from 'node:fs'
+import { accessSync, closeSync, constants, openSync, readSync, statSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 
 /** 单次读入的字节数：1MB 在系统调用次数与常驻内存之间取平衡 */
@@ -29,23 +30,13 @@ const UNREADABLE_FILE_PREFIX = '无法读取会话文件'
  * - 跨块的多字节 UTF-8 字符由 `StringDecoder` 缓冲，不会被截成替换字符；
  * - 文件不存在 / 不是普通文件 / 读取失败时抛中文错误。
  *
- * 之所以把"打开文件"放在普通函数体而不是生成器体：生成器是惰性的，
- * 否则调用方要等到第一次迭代才看到错误，`for...of` 之外的用法很容易漏掉。
- *
- * 代价是句柄在 `streamLines()` 调用时就已打开：调用方必须迭代这个生成器
- * （正常跑完、`break`、`throw` 都会触发 `finally` 关句柄），
- * 拿到生成器却完全不迭代会泄漏一个文件描述符。
- */
-/**
- * 逐行产出非空行的文本。
- *
- * 刻意保持普通函数而不是生成器函数：`openForRead` 要在调用瞬间就执行，
- * 文件不存在时立刻抛错。改成生成器会把打开动作推迟到第一次迭代，
- * 调用方拿到生成器却不知道它已经坏了。
+ * 调用时预检路径、普通文件类型和读取权限，保留明显错误的即时反馈。
+ * 真实打开动作延迟到首次 next()，未消费或直接 return() 不占用句柄；
+ * 路径在预检后可能发生变化，实际打开/读取时仍重新检查并包装错误。
+ * 开始读取后，正常结束、break 或 return/throw 都由 finally 关闭句柄。
  */
 export function streamLines(filePath: string): Generator<string, void, void> {
-  const handle = openForRead(filePath)
-  return projectLines(readLines(filePath, handle))
+  return projectLines(streamNumberedLines(filePath))
 }
 
 /** 只取文本、丢掉行号 */
@@ -65,12 +56,15 @@ function* projectLines(
  * 落库成 `turns.line_number` 之后还要用来排序和定位，错位就等于给错线索。
  */
 export function streamNumberedLines(filePath: string): Generator<NumberedLine, void, void> {
-  // 同样是普通函数：打开动作在调用瞬间发生，坏路径立刻抛错
-  const handle = openForRead(filePath)
-  return readLines(filePath, handle)
+  // 固定调用时的相对路径解析，即使首次迭代前 cwd 改变也不会指向另一文件。
+  const absolutePath = resolve(filePath)
+  preflightFile(filePath, absolutePath)
+  return readLines(filePath, absolutePath)
 }
 
-function* readLines(filePath: string, handle: number): Generator<NumberedLine, void, void> {
+function* readLines(filePath: string, absolutePath: string): Generator<NumberedLine, void, void> {
+  // Generator body runs only on first next(), not on construction/early return.
+  const handle = openForRead(filePath, absolutePath)
   try {
     const decoder = new StringDecoder('utf8')
     const chunk = Buffer.allocUnsafe(CHUNK_BYTES)
@@ -103,13 +97,27 @@ function* readLines(filePath: string, handle: number): Generator<NumberedLine, v
   }
 }
 
-function openForRead(filePath: string): number {
+function ensureRegularFile(absolutePath: string): void {
+  const stats = statSync(absolutePath)
+  if (!stats.isFile()) {
+    throw new Error('目标不是普通文件')
+  }
+}
+
+function preflightFile(filePath: string, absolutePath: string): void {
   try {
-    const stats = statSync(filePath)
-    if (!stats.isFile()) {
-      throw new Error('目标不是普通文件')
-    }
-    return openSync(filePath, 'r')
+    ensureRegularFile(absolutePath)
+    // Diagnostic preflight only; it does not establish that a later open succeeds.
+    accessSync(absolutePath, constants.R_OK)
+  } catch (error: unknown) {
+    throw new Error(`${UNREADABLE_FILE_PREFIX}：${filePath}`, { cause: error })
+  }
+}
+
+function openForRead(filePath: string, absolutePath: string): number {
+  try {
+    ensureRegularFile(absolutePath)
+    return openSync(absolutePath, 'r')
   } catch (error: unknown) {
     throw new Error(`${UNREADABLE_FILE_PREFIX}：${filePath}`, { cause: error })
   }
