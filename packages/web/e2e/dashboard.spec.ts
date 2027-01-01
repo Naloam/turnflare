@@ -44,6 +44,38 @@ test.describe('Turnflare 仪表盘', () => {
     expect(svgCount).toBeGreaterThan(0)
   })
 
+  test('model legend uses the theme accent in light and dark modes', async ({ page }) => {
+    const swatch = page.getByTestId('model-share-legend').locator('li > span[aria-hidden=true]').first()
+    await expect(swatch).toBeVisible()
+    const readColors = () => swatch.evaluate((el) => {
+      const reference = document.createElement('span')
+      reference.style.backgroundColor = 'var(--color-accent)'
+      document.body.appendChild(reference)
+      try {
+        return {
+          actual: getComputedStyle(el).backgroundColor,
+          expected: getComputedStyle(reference).backgroundColor,
+          token: getComputedStyle(reference).getPropertyValue('--color-accent').trim(),
+        }
+      } finally {
+        reference.remove()
+      }
+    })
+    const before = await readColors()
+    expect(before.token).not.toBe('')
+    expect(before.actual).not.toBe('rgba(0, 0, 0, 0)')
+    expect(before.actual).toBe(before.expected)
+
+    const html = page.locator('html')
+    const initialDark = await html.evaluate((el) => el.classList.contains('dark'))
+    await page.getByRole('button', { name: /主题|切换|深色|浅色/ }).first().click()
+    await expect.poll(() => html.evaluate((el) => el.classList.contains('dark'))).toBe(!initialDark)
+    const after = await readColors()
+    expect(after.token).not.toBe(before.token)
+    expect(after.actual).not.toBe(before.actual)
+    expect(after.actual).toBe(after.expected)
+  })
+
   test('无价目模型时显示醒目警告', async ({ page }) => {
     // 固定示例包含无价目模型，必须提示未覆盖成本。
     const warning = page.getByTestId('unpriced-warning')
