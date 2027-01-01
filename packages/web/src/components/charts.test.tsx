@@ -84,7 +84,9 @@ describe('ModelShareChart', () => {
   test('图例色块使用 token 颜色', () => {
     render(<ModelShareChart models={[makeModelStats()]} />)
     const swatch = screen.getByTestId('model-share-legend').querySelector('span')
-    expect(swatch).toHaveStyle({ backgroundColor: 'var(--color-accent)' })
+    // CSS is disabled in these unit tests. Assert the declared token, not the
+    // computed color (which is unresolved without the stylesheet in jsdom 31).
+    expect(swatch?.style.backgroundColor).toBe('var(--color-accent)')
   })
 })
 
