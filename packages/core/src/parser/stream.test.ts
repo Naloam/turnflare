@@ -1,20 +1,20 @@
-import { closeSync, mkdtempSync, readSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdirSync, mkdtempSync, openSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import type * as NodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { streamLines } from './stream'
+import { streamLines, streamNumberedLines } from './stream'
 
 /** 与源文件中的读取块大小保持一致，用于构造跨块边界的多字节字符 */
 const CHUNK_BYTES = 1024 * 1024
 
-// 只替换读取 / 关闭两个原语，其余文件操作走真实实现；
+// 监测打开、读取、关闭操作，其余文件操作走真实实现；
 // 这样才能验证"读失败抛中文错误、关失败不掩盖数据"这两条兜底路径。
 // importOriginal 的返回类型标成 unknown，用命名空间类型别名给它一个形状——
 // 直接写 `typeof import('node:fs')` 会被 consistent-type-imports 拦下。
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
-  return { ...actual, readSync: vi.fn(actual.readSync), closeSync: vi.fn(actual.closeSync) }
+  return { ...actual, openSync: vi.fn(actual.openSync), readSync: vi.fn(actual.readSync), closeSync: vi.fn(actual.closeSync) }
 })
 
 let tempDir: string
@@ -198,5 +198,66 @@ describe('streamLines', () => {
 
     // Assert
     expect(lines).toEqual(['a'])
+  })
+})
+
+describe('stream descriptor lifecycle', () => {
+  it.each([streamLines, streamNumberedLines])('does not open a file before iteration (%s)', (stream) => {
+    const filePath = writeTempFile('unstarted.jsonl', 'a\nb\n')
+    vi.mocked(openSync).mockClear()
+    const abandoned = stream(filePath)
+    const returned = stream(filePath)
+    try {
+      returned.return()
+      expect(vi.mocked(openSync)).not.toHaveBeenCalled()
+    } finally {
+      abandoned.return()
+      // Release old implementation's leaked handles even when the regression fails.
+      for (const result of vi.mocked(openSync).mock.results) {
+        if (result.type === 'return' && typeof result.value === 'number') {
+          try { closeSync(result.value) } catch { /* already closed */ }
+        }
+      }
+    }
+  })
+
+  it.each([streamLines, streamNumberedLines])('opens on first next and closes exactly once (%s)', (stream) => {
+    const filePath = writeTempFile('started.jsonl', 'a\nb\n')
+    vi.mocked(openSync).mockClear()
+    vi.mocked(closeSync).mockClear()
+    const entries = stream(filePath)
+    try {
+      expect(vi.mocked(openSync)).not.toHaveBeenCalled()
+      const first = entries.next()
+      expect(first.done).toBe(false)
+      expect(vi.mocked(openSync)).toHaveBeenCalledTimes(1)
+      const handle = vi.mocked(openSync).mock.results[0]?.value
+      entries.return()
+      entries.return()
+      expect(vi.mocked(closeSync)).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(closeSync)).toHaveBeenCalledWith(handle)
+    } finally {
+      entries.return()
+      // On the old implementation, an assertion before next() leaves the fd.
+      if (!vi.mocked(closeSync).mock.calls.length) {
+        for (const result of vi.mocked(openSync).mock.results) {
+          if (result.type === 'return' && typeof result.value === 'number') {
+            try { closeSync(result.value) } catch { /* already closed */ }
+          }
+        }
+      }
+    }
+  })
+
+  it('wraps a path that changed to a directory before iteration', () => {
+    const filePath = writeTempFile('changed.jsonl', 'a\n')
+    const entries = streamNumberedLines(filePath)
+    rmSync(filePath)
+    mkdirSync(filePath)
+    try {
+      expect(() => entries.next()).toThrow(`无法读取会话文件：${filePath}`)
+    } finally {
+      entries.return()
+    }
   })
 })
