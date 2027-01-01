@@ -136,13 +136,37 @@ export function parseSessionsQuery(raw: unknown): ParseResult<ValidatedSessionsQ
 
 // ─── 时间线查询 ──────────────────────────────────────────────────────────────
 
-const timelineQuerySchema = z.object({
-  granularity: z.enum(TIMELINE_GRANULARITIES).default('day'),
-  since: optionalTimestamp.optional(),
-  until: optionalTimestamp.optional(),
-  project: z.string().trim().min(MIN_SLUG_LENGTH).optional(),
-  offsetMinutes: z.coerce.number().int().min(-840).max(840).optional(),
-})
+// SQLite compares fixed-width UTC timestamps as strings. Accept calendar dates
+// (UTC midnight) or ISO times with an explicit offset, never host-local dates.
+const timelineTimestampInput = z.iso.datetime({ offset: true }).or(z.iso.date())
+const timelineTimestamp = z
+  .string()
+  .trim()
+  .refine(
+    (value) => {
+      if (!timelineTimestampInput.safeParse(value).success || /\.\d{4,}/.test(value)) return false
+      const ms = Date.parse(value)
+      return Number.isFinite(ms) && new Date(ms).toISOString().length === 24
+    },
+    {
+      message:
+        '必须是合法的 ISO 日期或带时区的时间（最多 3 位小数），例如 2026-10-01T00:00:00.000Z',
+    },
+  )
+  .transform((value) => new Date(value).toISOString())
+
+const timelineQuerySchema = z
+  .object({
+    granularity: z.enum(TIMELINE_GRANULARITIES).default('day'),
+    since: timelineTimestamp.optional(),
+    until: timelineTimestamp.optional(),
+    project: z.string().trim().min(MIN_SLUG_LENGTH).optional(),
+    offsetMinutes: z.coerce.number().int().min(-840).max(840).optional(),
+  })
+  .refine((v) => v.since === undefined || v.until === undefined || v.since < v.until, {
+    message: '必须晚于 since',
+    path: ['until'],
+  })
 
 export function parseTimelineQuery(raw: unknown): ParseResult<TimelineQuery> {
   const result = toParseResult(timelineQuerySchema, raw)

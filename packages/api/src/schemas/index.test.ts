@@ -114,8 +114,38 @@ describe('parseTimelineQuery', () => {
       return
     }
     expect(result.value.granularity).toBe('hour')
-    expect(result.value.since).toBe('2026-10-01')
+    expect(result.value.since).toBe('2026-10-01T00:00:00.000Z')
     expect(result.value.until).toBe('2026-10-19T00:00:00.000Z')
+  })
+
+  it.each([
+    ['2026-10-19T08:00:00Z', '2026-10-19T08:00:00.000Z'],
+    [' 2026-10-19T16:00:00+08:00 ', '2026-10-19T08:00:00.000Z'],
+    ['2026-10-19T03:00:00-05:00', '2026-10-19T08:00:00.000Z'],
+    ['2026-10-19T08:00:00.001Z', '2026-10-19T08:00:00.001Z'],
+    ['2026-10-19T00:30:00+01:00', '2026-10-18T23:30:00.000Z'],
+  ])('normalizes timeline bound %s to fixed UTC', (since, expected) => {
+    expect(parseTimelineQuery({ since })).toEqual({
+      ok: true,
+      value: { granularity: 'day', since: expected },
+    })
+  })
+
+  it.each([
+    '2026-02-30',
+    '2026-10-19T08:00:00',
+    '10/19/2026',
+    '2026-10-19T08:00:00+99:00',
+    '2026-10-19T08:00:00.0001Z',
+    '9999-12-31T23:59:59-01:00',
+  ])('rejects invalid or host-dependent timeline bound %s', (since) =>
+    expect(parseTimelineQuery({ since }).ok).toBe(false),
+  )
+
+  it('rejects reversed or empty ranges after timezone normalization', () => {
+    for (const until of ['2026-10-19T15:59:59+08:00', '2026-10-19T16:00:00+08:00']) {
+      expect(parseTimelineQuery({ since: '2026-10-19T08:00:00Z', until }).ok).toBe(false)
+    }
   })
 
   it('since 不是时间时拒绝', () => {

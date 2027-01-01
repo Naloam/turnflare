@@ -1,6 +1,13 @@
 import type { FastifyInstance } from 'fastify'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeRepository } from '../test-support/fake-repository.js'
+import {
+  closeOpenedDatabases,
+  makeSession,
+  makeStamp,
+  makeTurn,
+  openRepo,
+} from '../test-support/repository-fixtures.js'
 import {
   makeAggregatedStats,
   makeModelStats,
@@ -272,5 +279,72 @@ describe('GET /api/stats/timeline', () => {
 
     expect(response.statusCode).toBe(400)
     expect(readEnvelope(response).error).toContain('until')
+  })
+})
+
+// Real SQLite, not pre-aggregated fake buckets, so the string-comparison
+// boundary behavior is exercised end to end through HTTP.
+describe('GET /api/stats/timeline UTC boundaries with SQLite', () => {
+  afterAll(closeOpenedDatabases)
+
+  it('includes the exact start, excludes the exact end and normalizes offsets', async () => {
+    const repo = openRepo()
+    const turns = [
+      '2026-10-19T07:59:59.999Z',
+      '2026-10-19T08:00:00.000Z',
+      '2026-10-19T08:00:00.001Z',
+      '2026-10-19T08:59:59.999Z',
+      '2026-10-19T09:00:00.000Z',
+    ].map((timestamp, i) => makeTurn({ timestamp, uuid: `boundary-${i}`, lineNumber: i + 1 }))
+    const session = makeSession({ turns })
+    repo.upsertSession(session, makeStamp('/tmp/synthetic-boundary.jsonl'))
+    repo.mergeSessionTurns(session.meta.sessionId, turns)
+    const app = await makeTestApp({ repo })
+    try {
+      for (const [since, until, count] of [
+        ['2026-10-19T08:00:00Z', '2026-10-19T09:00:00Z', 3],
+        ['2026-10-19T16:00:00+08:00', '2026-10-19T17:00:00+08:00', 3],
+        ['2026-10-19T03:00:00-05:00', '2026-10-19T04:00:00-05:00', 3],
+        ['2026-10-19T08:00:00.000Z', '2026-10-19T09:00:00.000Z', 3],
+        ['2026-10-19T08:00:00.001Z', '2026-10-19T08:00:00.002Z', 1],
+      ] as const) {
+        const query = new URLSearchParams({ granularity: 'hour', since, until })
+        const response = await app.inject({ method: 'GET', url: `/api/stats/timeline?${query.toString()}` })
+        expect(response.statusCode).toBe(200)
+        const data = parseData(
+          readEnvelope(response).data,
+          z.object({
+            buckets: z.array(z.object({ bucket: z.string(), requestCount: z.number() })),
+          }),
+        )
+        expect(data.buckets).toEqual([{ bucket: '2026-10-19T08:00:00Z', requestCount: count }])
+      }
+      const day = await app.inject({
+        method: 'GET',
+        url: '/api/stats/timeline?since=2026-10-19&until=2026-10-20',
+      })
+      expect(day.statusCode).toBe(200)
+      const data = parseData(
+        readEnvelope(day).data,
+        z.object({
+          buckets: z.array(z.object({ bucket: z.string(), requestCount: z.number() })),
+        }),
+      )
+      expect(data.buckets).toEqual([{ bucket: '2026-10-19', requestCount: 5 }])
+      const invalidQueries: readonly Record<string, string>[] = [
+        { since: '2026-02-30' },
+        { until: '2026-10-19T08:00:00' },
+        { since: '2026-10-19T08:00:00Z', until: '2026-10-19T16:00:00+08:00' },
+      ]
+      for (const raw of invalidQueries) {
+        const response = await app.inject({
+          method: 'GET',
+          url: `/api/stats/timeline?${new URLSearchParams(raw).toString()}`,
+        })
+        expect(response.statusCode).toBe(400)
+      }
+    } finally {
+      await app.close()
+    }
   })
 })

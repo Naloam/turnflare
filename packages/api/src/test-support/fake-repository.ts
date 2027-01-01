@@ -283,10 +283,10 @@ export class FakeRepository implements SessionRepository {
   getTimeline(query: TimelineQuery): readonly TimeBucket[] {
     const buckets = query.granularity === 'hour' ? this.stats.byHour : this.stats.byDay
     return buckets.filter((bucket) => {
-      if (query.since !== undefined && bucket.bucket < query.since) {
+      if (query.since !== undefined && Date.parse(bucket.bucket) < Date.parse(query.since)) {
         return false
       }
-      if (query.until !== undefined && bucket.bucket >= query.until) {
+      if (query.until !== undefined && Date.parse(bucket.bucket) >= Date.parse(query.until)) {
         return false
       }
       return true
