@@ -123,6 +123,8 @@ pnpm cli serve --port 9000
 TURNFLARE_LANG=en pnpm cli --help
 ```
 
+If an option value looks like a flag, use an explicit value (e.g. `--out=--report.html`) or path (e.g. `--out ./--report.html`). A missing value will not consume the next flag.
+
 For pipelines that require clean JSON, invoke the built entry directly:
 
 ```bash

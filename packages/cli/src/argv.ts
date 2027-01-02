@@ -107,6 +107,10 @@ function collectTokens(spec: CommandSpec, tokens: readonly string[]): CollectRes
     }
 
     const { name, inline } = splitToken(token)
+    // Global flags follow the same no-value contract as command flags.
+    if (inline !== undefined && ['help', 'h', 'version', 'V', 'json'].includes(name)) {
+      return usageError(`选项 --${name} 不接受参数`, spec.name)
+    }
     if (name === 'help' || name === 'h') {
       return { kind: 'help', command: spec.name }
     }
@@ -134,7 +138,16 @@ function collectTokens(spec: CommandSpec, tokens: readonly string[]): CollectRes
     }
 
     const raw = inline ?? tokens[index + 1]
-    if (raw === undefined || raw === '') {
+    // Do not swallow the next option as a file/path/filter. An intentional
+    // option-looking value can be passed with --name=value (or ./path).
+    // Single-dash values (notably Claude Code project slugs like
+    // -home-user-project) are legitimate, unless they spell a known flag.
+    const followingName = raw?.startsWith('-') ? splitToken(raw).name : undefined
+    const looksLikeOption = inline === undefined && raw !== undefined &&
+      (raw.startsWith('--') || (followingName !== undefined &&
+        (['help', 'h', 'version', 'V', 'json'].includes(followingName) ||
+          spec.options.some((candidate) => candidate.name === followingName))))
+    if (raw === undefined || raw === '' || looksLikeOption) {
       return usageError(`选项 --${name} 需要一个参数`, spec.name)
     }
     if (option.repeatable === true) {

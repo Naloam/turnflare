@@ -105,6 +105,8 @@ pnpm cli models
 pnpm cli serve --port 9000
 ```
 
+若选项值形似开关，请使用显式赋值（如 `--out=--report.html`）或路径（如 `--out ./--report.html`）。缺少参数值时不会把下一项开关当作值。
+
 脚本需要纯 JSON 时，直接使用构建入口，避开包管理器自身的提示：
 
 ```bash

@@ -281,3 +281,32 @@ describe('命令前的全局开关', () => {
     expect(result.kind).toBe('help')
   })
 })
+
+describe('option values must not consume flags', () => {
+  it.each([
+    ['report', '--out', '--json'],
+    ['scan', '--project', '--help'],
+    ['scan', '--root', '-V'],
+    ['scan', '--project', '--force'],
+    ['report', '--out', '--'],
+    ['report', '--out', '--typo'],
+    ['report', '--out', '-json'],
+  ])('rejects a missing value: %j', (...args) => {
+    expect(parseInvocation(args).kind).toBe('usage-error')
+  })
+  it.each(['--json=false', '--help=x', '--version=', '-h=true', '-V=1'])('rejects a value on global flag %s', (flag) => {
+    expect(parseInvocation(['models', flag]).kind).toBe('usage-error')
+  })
+  it('preserves intentionally dash-prefixed values and repeatable options', () => {
+    expect(expectInvocation(['report', '--out=--json', '--json']).options).toEqual({ json: true, format: 'html', out: '--json' })
+    expect(expectInvocation(['scan', '--root', './--help', '--project=--force', '--project', 'beta']).options).toEqual({
+      json: false, root: './--help', projects: ['--force', 'beta'], since: undefined, force: false,
+    })
+    expect(expectInvocation(['sessions', '--project', '-home-user-project']).options).toEqual({
+      json: false, limit: DEFAULT_SESSION_LIMIT, project: '-home-user-project', sort: 'cost',
+    })
+    expect(expectInvocation(['report', '--out', '-report.md']).options).toEqual({ json: false, format: 'html', out: '-report.md' })
+    expect(expectInvocation(['report', '--out', '-']).options).toEqual({ json: false, format: 'html', out: '-' })
+    expect(expectInvocation(['session', '--', '--help']).options).toEqual({ json: false, id: '--help' })
+  })
+})

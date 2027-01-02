@@ -79,3 +79,28 @@ describe('runCli：分发层', () => {
     expect(outcome.stderr).toBe('')
   })
 })
+
+describe('invalid option values are rejected before storage or file output', () => {
+  it.each([
+    ['report', '--out', '--json'],
+    ['scan', '--project', '--help'],
+    ['scan', '--root', '--force'],
+    ['report', '--out='],
+  ])('does not dispatch %j', async (...args) => {
+    const testDeps = createTestDeps()
+    let opens = 0
+    const recording = createRecordingContext({ args, env: { TURNFLARE_DB: ':memory:' } })
+    const result = await runCli(recording.ctx, {
+      ...testDeps.deps,
+      openDatabase: () => {
+        opens += 1
+        throw new Error('storage should not be opened')
+      },
+    })
+    expect(result.exitCode).toBe(2)
+    expect(opens).toBe(0)
+    expect(testDeps.writes).toEqual([])
+    expect(recording.stdoutText()).toBe('')
+    expect(recording.stderrText()).toContain('需要一个参数')
+  })
+})
