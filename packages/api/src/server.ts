@@ -13,7 +13,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AppConfig } from './config.js'
-import { loadConfig } from './config.js'
+import { loadConfig, validateWatchIntervalMs } from './config.js'
 import { openDatabase } from './db/index.js'
 import { createRepository, type SessionRepository } from './db/repository.js'
 import { registerErrorHandlers } from './plugins/error-handler.js'
@@ -48,6 +48,7 @@ export interface BuildAppDeps {
 /** 装配一个 Fastify 实例；同步返回，插件与路由在 ready/listen 时生效 */
 export function buildApp(deps: BuildAppDeps): FastifyInstance {
   const { repo, config } = deps
+  validateWatchIntervalMs(config.watchIntervalMs)
   const scannerFactory = deps.scannerFactory ?? createDefaultScannerFactory
 
   const app = Fastify({
@@ -88,6 +89,7 @@ export function buildApp(deps: BuildAppDeps): FastifyInstance {
 
 /** 读配置、建库、装配、监听；返回实例供调用方在测试里直接 inject */
 export async function start(config: AppConfig = loadConfig()): Promise<FastifyInstance> {
+  validateWatchIntervalMs(config.watchIntervalMs)
   const opened = openDatabase(config.dbPath)
   const repo = createRepository(opened.db)
   const app = buildApp({ repo, config })

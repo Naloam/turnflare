@@ -76,7 +76,7 @@ describe('loadConfig 的环境变量覆盖', () => {
 })
 
 describe('loadConfig 的参数校验', () => {
-  test.each(['-1', '999', '1000.5', 'NaN', 'Infinity', '9007199254740992'])(
+  test.each(['-1', '999', '1000.5', 'NaN', 'Infinity', '9007199254740992', '2147483648', '2592000000'])(
     'live indexing rejects invalid interval %s',
     (value) => {
       expect(() => loadConfig({ TURNFLARE_WATCH_INTERVAL_MS: value })).toThrow(ConfigError)
@@ -87,6 +87,7 @@ describe('loadConfig 的参数校验', () => {
     expect(loadConfig({}).watchIntervalMs).toBe(0)
     expect(loadConfig({ TURNFLARE_WATCH_INTERVAL_MS: '0' }).watchIntervalMs).toBe(0)
     expect(loadConfig({ TURNFLARE_WATCH_INTERVAL_MS: '1000' }).watchIntervalMs).toBe(1000)
+    expect(loadConfig({ TURNFLARE_WATCH_INTERVAL_MS: '2147483647' }).watchIntervalMs).toBe(2147483647)
   })
 
   test.each(['0', '-1', '65536', 'abc', '80.5', 'NaN'])('PORT 拒绝 %s', (port) => {

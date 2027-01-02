@@ -54,7 +54,7 @@ turnflare start
 This indexes `~/.claude/projects` and serves the dashboard and API at the same
 address. It stores its index in `~/.turnflare/turnflare.db`. Incremental scanning and
 dashboard refresh run every ten seconds, so new activity appears without restarting.
-You can disable indexing with `TURNFLARE_WATCH_INTERVAL_MS=0`, or pause UI refresh in the header.
+You can disable indexing with `TURNFLARE_WATCH_INTERVAL_MS=0`, or set a whole-millisecond interval from 1000 to 2147483647. The header also lets you pause UI refresh.
 
 Set `TURNFLARE_DATA_ROOT` for a custom session location and `TURNFLARE_DB` for a custom
 index. The server listens on the loopback interface and has no authentication.

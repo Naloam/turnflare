@@ -14,7 +14,7 @@
 
 import { randomUUID } from 'node:crypto'
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify'
-import type { AppConfig } from '../config.js'
+import { validateWatchIntervalMs, type AppConfig } from '../config.js'
 import type { SessionRepository } from '../db/repository.js'
 import { Scanner } from '../scanner/index.js'
 import type { ScanInput, ScanOutcome } from '../scanner/index.js'
@@ -224,7 +224,7 @@ export function registerScanRoutes(app: FastifyInstance, deps: ScanRouteDeps): v
       pending = runScan(deps.scanner, handle, input, deps.logger)
       return pending
     })
-  const intervalMs = deps.config.watchIntervalMs ?? 0
+  const intervalMs = validateWatchIntervalMs(deps.config.watchIntervalMs)
   const timer =
     intervalMs > 0
       ? setInterval(() => {

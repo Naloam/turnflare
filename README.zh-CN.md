@@ -58,7 +58,7 @@ turnflare start
 
 扫描 `~/.claude/projects`，在同一个地址提供仪表盘与 API，索引保存在
 `~/.turnflare/turnflare.db`。默认每 10 秒增量扫描，界面每 10 秒刷新，无需反复重启。
-`TURNFLARE_WATCH_INTERVAL_MS=0` 可关闭后台扫描，页面顶部也可以暂停自动刷新。
+`TURNFLARE_WATCH_INTERVAL_MS=0` 可关闭后台扫描，非零间隔须为 1000 至 2147483647 的整数毫秒。页面顶部也可以暂停自动刷新。
 
 `TURNFLARE_DATA_ROOT` 指定日志目录，`TURNFLARE_DB` 指定索引。
 服务默认只监听本机且没有身份认证，修改网络监听前请阅读 [隐私说明](SECURITY.md)。

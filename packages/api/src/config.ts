@@ -93,12 +93,18 @@ function defaultDbPath(env: NodeJS.ProcessEnv): string {
   return env.TURNFLARE_DB ?? path.join(os.homedir(), '.turnflare', 'turnflare.db')
 }
 
+/** Node timers coerce delays above signed int32 to 1 ms. Reject rather than
+ * accidentally turning a long scan interval into an almost continuous scan. */
+export function validateWatchIntervalMs(value: number = 0): number {
+  if (!Number.isSafeInteger(value) || (value !== 0 && (value < 1000 || value > 2147483647))) {
+    throw new ConfigError('TURNFLARE_WATCH_INTERVAL_MS must be 0 or an integer between 1000 and 2147483647')
+  }
+  return value
+}
+
 /** 从给定环境读取配置；配置非法时抛 ConfigError */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const watchIntervalMs = Number(env.TURNFLARE_WATCH_INTERVAL_MS ?? 0)
-  if (!Number.isSafeInteger(watchIntervalMs) || (watchIntervalMs !== 0 && watchIntervalMs < 1000)) {
-    throw new ConfigError('TURNFLARE_WATCH_INTERVAL_MS must be 0 or an integer of at least 1000')
-  }
+  const watchIntervalMs = validateWatchIntervalMs(Number(env.TURNFLARE_WATCH_INTERVAL_MS ?? 0))
   return {
     watchIntervalMs,
     port: readPort(env.PORT),
